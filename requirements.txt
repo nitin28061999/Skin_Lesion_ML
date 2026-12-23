@@ -1,0 +1,8 @@
+torch
+torchvision
+timm
+segmentation-models-pytorch
+scikit-learn
+pandas
+mlflow
+streamlit
