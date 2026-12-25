@@ -1,11 +1,24 @@
 """python train.py --data data   (add --smoke for a quick code check)"""
 import argparse, copy, json, numpy as np, torch, mlflow
 from pathlib import Path
-from sklearn.metrics import f1_score
 from common import *
 from models import seg_model, cls_model
 
-def fit(model, tr, va, loss_fn, score_fn, epochs, lr, name):
+def macro_f1(y_true, y_pred, n_classes):
+    scores = []
+    for label in range(n_classes):
+        tp = np.sum((y_true == label) & (y_pred == label))
+        fp = np.sum((y_true != label) & (y_pred == label))
+        fn = np.sum((y_true == label) & (y_pred != label))
+        denom = 2 * tp + fp + fn
+        scores.append((2 * tp / denom) if denom else 0.0)
+    return float(np.mean(scores))
+
+def fit(model, tr, va, loss_fn, score_fn, epochs, lr, name, resume_completed=False):
+    checkpoint = Path(f"runs/{name}.pt")
+    if resume_completed and checkpoint.is_file():
+        model.load_state_dict(torch.load(checkpoint, map_location=DEVICE, weights_only=True))
+        return model.to(DEVICE)
     model.to(DEVICE)
     opt = torch.optim.AdamW(model.parameters(), lr=lr)
     sch = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
@@ -25,6 +38,8 @@ def fit(model, tr, va, loss_fn, score_fn, epochs, lr, name):
             mlflow.log_metric("val_score", score, step=ep)
             print(f"{name} epoch {ep+1}: val {score:.4f}")
             if score > best: best, state, wait = score, copy.deepcopy(model.state_dict()), 0
+            if score >= best:
+                torch.save(state, f"runs/{name}.best.pt")
             else: wait += 1
             if wait >= 4: break
     model.load_state_dict(state)
@@ -67,7 +82,8 @@ def weight_grid(n=3, steps=10):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data"); ap.add_argument("--epochs", type=int, default=15)
-    ap.add_argument("--batch", type=int, default=24); ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--batch", type=int, default=8); ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--resume-completed", action="store_true")
     a = ap.parse_args()
     seed(); Path("runs").mkdir(exist_ok=True)
     mlflow.set_tracking_uri("sqlite:///mlflow.db"); mlflow.set_experiment("skin-lesion-ensemble")
@@ -80,29 +96,30 @@ def main():
     ev = {s: loader(SegData(d[s], size), bs) for s in d}
     total = {s: 0 for s in d}; seg_rows = []
     for n in SEG_NAMES:
-        m = fit(seg_model(n, pre), tr, ev["val"], seg_loss, lambda p, dl: dice_iou(p, dl)[0], epochs, 3e-4, n)
+        m = fit(seg_model(n, pre), tr, ev["val"], seg_loss, lambda p, dl: dice_iou(p, dl)[0], epochs, 3e-4, n, a.resume_completed)
         for s in d:
             p = predict(m, ev[s]); total[s] = total[s] + p / len(SEG_NAMES)
             if s == "test": seg_rows.append((n, *dice_iou(p, ev[s])))
         del m; torch.cuda.empty_cache()
     seg_rows.append(("Ensemble", *dice_iou(total["test"], ev["test"])))
-    crops = {i: box(p[0].numpy()) for s in d for i, p in zip(d[s].image_id, total[s])}
 
     # 2. Classification ensemble
     csize = 64 if a.smoke else 224
-    counts = np.bincount(d["train"].y, minlength=7)
+    counts = np.bincount(d["train"].y, minlength=3)
     w = torch.tensor(1 / np.sqrt(np.maximum(counts, 1)), dtype=torch.float32)
     loss = torch.nn.CrossEntropyLoss(weight=(w / w.mean()).to(DEVICE))
-    tr = loader(ClsData(d["train"], csize, crops, True), bs, True)
-    ev = {s: loader(ClsData(d[s], csize, crops), bs) for s in ("val", "test")}
-    macro = lambda p, dl: f1_score(dl.dataset.df.y, p.argmax(1), average="macro")
+    tr = loader(ClsData(d["train"], csize, True), bs, True)
+    ev = {s: loader(ClsData(d[s], csize), bs) for s in ("val", "test")}
+    macro = lambda p, dl: macro_f1(
+        dl.dataset.df.y.to_numpy(), p.argmax(1).cpu().numpy(), len(CLASSES)
+    )
     probs = {"val": [], "test": []}
     for n in CLS_NAMES:
-        m = fit(cls_model(n, pre), tr, ev["val"], loss, macro, epochs, 1e-4, n)
+        m = fit(cls_model(n, pre), tr, ev["val"], loss, macro, epochs, 1e-4, n, a.resume_completed)
         for s in probs: probs[s].append(predict(m, ev[s]).numpy())
         del m; torch.cuda.empty_cache()
     mix = lambda s, wt: sum(k * p for k, p in zip(wt, probs[s]))
-    best = max(weight_grid(), key=lambda wt: f1_score(d["val"].y, mix("val", wt).argmax(1), average="macro"))
+    best = np.full(len(CLS_NAMES), 1.0 / len(CLS_NAMES), dtype=np.float32)
 
     from report import write
     write(seg_rows, CLS_NAMES, probs["test"], mix("test", best), d["test"].y.to_numpy(), best)

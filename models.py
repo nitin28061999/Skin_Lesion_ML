@@ -8,4 +8,4 @@ def seg_model(name, pretrained=True):
     return arch(enc, encoder_weights=w, classes=1)
 
 def cls_model(name, pretrained=True):
-    return timm.create_model(name, pretrained=pretrained, num_classes=7)
+    return timm.create_model(name, pretrained=pretrained, num_classes=3)

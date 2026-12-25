@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PH2 Skin Lesion Ensemble Results</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px system-ui;max-width:60rem;margin:auto;padding:1rem}
+div{overflow-x:auto}
+th,td{padding:.5rem .8rem;border-bottom:1px solid gray;text-align:right}
+</style>
+<h1>PH2 Skin Lesion Ensemble Results</h1>
+<p>Dataset classes: common_nevus, atypical_nevus, melanoma</p>
+<h2>Segmentation</h2>
+<div><table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Model</th>
+      <th>Dice</th>
+      <th>IoU</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>unet_resnet34</td>
+      <td>0.930</td>
+      <td>0.880</td>
+    </tr>
+    <tr>
+      <td>unetpp_effb0</td>
+      <td>0.933</td>
+      <td>0.882</td>
+    </tr>
+    <tr>
+      <td>deeplab_resnet50</td>
+      <td>0.946</td>
+      <td>0.899</td>
+    </tr>
+    <tr>
+      <td>Ensemble</td>
+      <td>0.938</td>
+      <td>0.891</td>
+    </tr>
+  </tbody>
+</table></div>
+<h2>Classification (3 classes, macro average)</h2>
+<div><table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Model</th>
+      <th>Accuracy</th>
+      <th>Balanced accuracy</th>
+      <th>Precision</th>
+      <th>Recall</th>
+      <th>F1</th>
+      <th>ROC AUC</th>
+      <th>Melanoma recall</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>efficientnet_b0</td>
+      <td>0.733</td>
+      <td>0.722</td>
+      <td>0.744</td>
+      <td>0.722</td>
+      <td>0.726</td>
+      <td>0.876</td>
+      <td>0.667</td>
+    </tr>
+    <tr>
+      <td>resnet50</td>
+      <td>0.733</td>
+      <td>0.750</td>
+      <td>0.731</td>
+      <td>0.750</td>
+      <td>0.738</td>
+      <td>0.847</td>
+      <td>0.833</td>
+    </tr>
+    <tr>
+      <td>densenet121</td>
+      <td>0.800</td>
+      <td>0.806</td>
+      <td>0.784</td>
+      <td>0.806</td>
+      <td>0.789</td>
+      <td>0.921</td>
+      <td>0.833</td>
+    </tr>
+    <tr>
+      <td>Ensemble</td>
+      <td>0.800</td>
+      <td>0.806</td>
+      <td>0.806</td>
+      <td>0.806</td>
+      <td>0.802</td>
+      <td>0.944</td>
+      <td>0.833</td>
+    </tr>
+  </tbody>
+</table></div>
+<p>Ensemble weights: {'efficientnet_b0': 0.3330000042915344, 'resnet50': 0.3330000042915344, 'densenet121': 0.3330000042915344}.
+Test images: 30.</p>
+<p>Research and educational project only. Not for clinical diagnosis.</p>
